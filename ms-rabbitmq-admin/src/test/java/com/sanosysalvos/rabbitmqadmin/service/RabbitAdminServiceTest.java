@@ -71,14 +71,28 @@ class RabbitAdminServiceTest {
 
     @Test
     void deleteQueue_noDebeEliminarColaDeMascotas() {
-        assertThrows(ProtectedResourceException.class,
-                () -> service.deleteQueue("mascotas.registradas.queue"));
+        for (String name : List.of(
+                "mascotas.registradas.queue",
+                "mascotas.registradas.dlq",
+                "mascotas.notificaciones.queue",
+                "mascotas.notificaciones.dlq",
+                "mascotas.auditoria.queue",
+                "mascotas.auditoria.dlq")) {
+            assertThrows(ProtectedResourceException.class,
+                    () -> service.deleteQueue(name));
+        }
     }
 
     @Test
     void deleteExchange_noDebeEliminarExchangeDelSistema() {
         assertThrows(ProtectedResourceException.class,
                 () -> service.deleteExchange("amq.direct"));
+    }
+
+    @Test
+    void deleteExchange_noDebeEliminarExchangeTopicFuncional() {
+        assertThrows(ProtectedResourceException.class,
+                () -> service.deleteExchange("mascotas.eventos.topic"));
     }
 
     @Test

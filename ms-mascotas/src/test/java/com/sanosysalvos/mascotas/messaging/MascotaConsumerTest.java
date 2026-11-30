@@ -1,37 +1,33 @@
 package com.sanosysalvos.mascotas.messaging;
 
 import com.rabbitmq.client.Channel;
+import com.sanosysalvos.mascotas.config.RabbitMQConfig;
 import org.junit.jupiter.api.Test;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class MascotaConsumerTest {
 
-    private static final long DELIVERY_TAG = 42L;
+    private final RabbitMessageProcessingSupport processingSupport =
+            mock(RabbitMessageProcessingSupport.class);
 
     @Test
-    void recibirMascotaRegistrada_debeEnviarAckCuandoProcesaCorrectamente()
-            throws Exception {
+    void listener_debeUsarColaYDlqRegistradas() {
         Channel channel = mock(Channel.class);
-        MascotaConsumer consumer = new MascotaConsumer(false);
+        MascotaConsumer consumer = new MascotaConsumer(processingSupport);
 
-        consumer.recibirMascotaRegistrada("15", channel, DELIVERY_TAG);
+        consumer.recibirMascotaRegistrada("15", channel, 42L);
 
-        verify(channel).basicAck(DELIVERY_TAG, false);
-        verify(channel, never()).basicNack(DELIVERY_TAG, false, false);
-    }
-
-    @Test
-    void recibirMascotaRegistrada_debeReintentarTresVecesYEnviarNack()
-            throws Exception {
-        Channel channel = mock(Channel.class);
-        MascotaConsumer consumer = new MascotaConsumer(true);
-
-        consumer.recibirMascotaRegistrada("15", channel, DELIVERY_TAG);
-
-        verify(channel).basicNack(DELIVERY_TAG, false, false);
-        verify(channel, never()).basicAck(DELIVERY_TAG, false);
+        verify(processingSupport).process(
+                eq("15"),
+                eq(RabbitMQConfig.QUEUE),
+                eq(RabbitMQConfig.DLQ),
+                eq(RabbitDlqFailureSimulator.REGISTRADAS_FAILURE_PROPERTY),
+                eq(channel),
+                eq(42L),
+                any(Runnable.class));
     }
 }

@@ -4,12 +4,14 @@ import com.sanosysalvos.kafkaadmin.dto.ConsumerGroupResponse;
 import com.sanosysalvos.kafkaadmin.dto.ConsumerOffsetResponse;
 import com.sanosysalvos.kafkaadmin.dto.CreateTopicRequest;
 import com.sanosysalvos.kafkaadmin.dto.TopicConfigUpdateRequest;
+import com.sanosysalvos.kafkaadmin.dto.TopicPartitionsUpdateRequest;
 import com.sanosysalvos.kafkaadmin.dto.TopicResponse;
 import com.sanosysalvos.kafkaadmin.service.KafkaAdminService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,11 +46,24 @@ public class KafkaAdminController {
                 .body(kafkaAdminService.createTopic(request));
     }
 
+    @DeleteMapping("/topics/{name}")
+    public ResponseEntity<Void> deleteTopic(@PathVariable String name) {
+        kafkaAdminService.deleteTopic(name);
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/topics/{name}/config")
     public TopicResponse alterTopicConfig(
             @PathVariable String name,
             @Valid @RequestBody TopicConfigUpdateRequest request) {
         return kafkaAdminService.alterTopicConfig(name, request);
+    }
+
+    @PatchMapping("/topics/{name}/partitions")
+    public TopicResponse increaseTopicPartitions(
+            @PathVariable String name,
+            @Valid @RequestBody TopicPartitionsUpdateRequest request) {
+        return kafkaAdminService.increaseTopicPartitions(name, request);
     }
 
     @GetMapping("/consumer-groups")
