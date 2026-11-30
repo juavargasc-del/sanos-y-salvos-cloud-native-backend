@@ -1,19 +1,27 @@
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   ms-usuarios:
     build: ./ms-usuarios
     env_file: .env.aws
-    mem_limit: 640m
+    mem_limit: 352m
+    logging: *default-logging
     environment:
       SPRING_DATASOURCE_URL: "jdbc:mysql://${RDS_HOST}:${RDS_PORT}/sanosysalvos_usuarios"
       SPRING_DATASOURCE_USERNAME: "${RDS_USER}"
       SPRING_DATASOURCE_PASSWORD: "${RDS_PASSWORD}"
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -Djava.net.preferIPv4Stack=true"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -Djava.net.preferIPv4Stack=true"
     restart: unless-stopped
 
   rabbitmq-1:
     image: rabbitmq:4.2.9-management
     hostname: rabbitmq-1
-    mem_limit: 896m
+    mem_limit: 384m
+    logging: *default-logging
     ports:
       - "127.0.0.1:15672:15672"
     expose:
@@ -35,16 +43,17 @@ services:
           - rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
+      interval: 15s
+      timeout: 10s
       retries: 10
-      start_period: 30s
+      start_period: 60s
     restart: unless-stopped
 
   rabbitmq-2:
     image: rabbitmq:4.2.9-management
     hostname: rabbitmq-2
-    mem_limit: 896m
+    mem_limit: 384m
+    logging: *default-logging
     expose:
       - "5672"
       - "15672"
@@ -65,15 +74,16 @@ services:
       test:
         - CMD-SHELL
         - rabbitmq-diagnostics -q ping && rabbitmqctl cluster_status | grep -Fq 'rabbit@rabbitmq-1'
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 15s
       retries: 15
-      start_period: 60s
+      start_period: 90s
     restart: unless-stopped
 
   zookeeper-1:
     image: confluentinc/cp-zookeeper:7.5.0
-    mem_limit: 768m
+    mem_limit: 320m
+    logging: *default-logging
     environment:
       ZOOKEEPER_SERVER_ID: 1
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -82,7 +92,7 @@ services:
       ZOOKEEPER_SYNC_LIMIT: 5
       ZOOKEEPER_SERVERS: "zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
       ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,srvr,mntr"
-      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      KAFKA_HEAP_OPTS: "-Xms64m -Xmx192m"
     expose:
       - "2181"
       - "2888"
@@ -92,15 +102,16 @@ services:
       - zookeeper_1_log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD-SHELL", "echo srvr | nc -w 3 localhost 2181 | grep -Eq 'Mode: (leader|follower)'"]
-      interval: 10s
-      timeout: 5s
+      interval: 15s
+      timeout: 10s
       retries: 10
-      start_period: 30s
+      start_period: 60s
     restart: unless-stopped
 
   zookeeper-2:
     image: confluentinc/cp-zookeeper:7.5.0
-    mem_limit: 768m
+    mem_limit: 320m
+    logging: *default-logging
     environment:
       ZOOKEEPER_SERVER_ID: 2
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -109,7 +120,7 @@ services:
       ZOOKEEPER_SYNC_LIMIT: 5
       ZOOKEEPER_SERVERS: "zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
       ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,srvr,mntr"
-      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      KAFKA_HEAP_OPTS: "-Xms64m -Xmx192m"
     expose:
       - "2181"
       - "2888"
@@ -119,15 +130,16 @@ services:
       - zookeeper_2_log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD-SHELL", "echo srvr | nc -w 3 localhost 2181 | grep -Eq 'Mode: (leader|follower)'"]
-      interval: 10s
-      timeout: 5s
+      interval: 15s
+      timeout: 10s
       retries: 10
-      start_period: 30s
+      start_period: 60s
     restart: unless-stopped
 
   zookeeper-3:
     image: confluentinc/cp-zookeeper:7.5.0
-    mem_limit: 768m
+    mem_limit: 320m
+    logging: *default-logging
     environment:
       ZOOKEEPER_SERVER_ID: 3
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -136,7 +148,7 @@ services:
       ZOOKEEPER_SYNC_LIMIT: 5
       ZOOKEEPER_SERVERS: "zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
       ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,srvr,mntr"
-      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      KAFKA_HEAP_OPTS: "-Xms64m -Xmx192m"
     expose:
       - "2181"
       - "2888"
@@ -146,15 +158,16 @@ services:
       - zookeeper_3_log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD-SHELL", "echo srvr | nc -w 3 localhost 2181 | grep -Eq 'Mode: (leader|follower)'"]
-      interval: 10s
-      timeout: 5s
+      interval: 15s
+      timeout: 10s
       retries: 10
-      start_period: 30s
+      start_period: 60s
     restart: unless-stopped
 
   kafka-1:
     image: confluentinc/cp-kafka:7.5.0
-    mem_limit: 1280m
+    mem_limit: 768m
+    logging: *default-logging
     expose:
       - "29092"
     depends_on:
@@ -179,20 +192,21 @@ services:
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_DELETE_TOPIC_ENABLE: "true"
-      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
     volumes:
       - kafka_1_data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 15s
       retries: 10
-      start_period: 60s
+      start_period: 120s
     restart: unless-stopped
 
   kafka-2:
     image: confluentinc/cp-kafka:7.5.0
-    mem_limit: 1280m
+    mem_limit: 768m
+    logging: *default-logging
     expose:
       - "29092"
     depends_on:
@@ -217,20 +231,21 @@ services:
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_DELETE_TOPIC_ENABLE: "true"
-      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
     volumes:
       - kafka_2_data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 15s
       retries: 10
-      start_period: 60s
+      start_period: 120s
     restart: unless-stopped
 
   kafka-3:
     image: confluentinc/cp-kafka:7.5.0
-    mem_limit: 1280m
+    mem_limit: 768m
+    logging: *default-logging
     expose:
       - "29092"
     depends_on:
@@ -255,20 +270,21 @@ services:
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_DELETE_TOPIC_ENABLE: "true"
-      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
     volumes:
       - kafka_3_data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 15s
       retries: 10
-      start_period: 60s
+      start_period: 120s
     restart: unless-stopped
 
   kafka-ui:
     image: provectuslabs/kafka-ui:v0.7.2
-    mem_limit: 512m
+    mem_limit: 448m
+    logging: *default-logging
     depends_on:
       kafka-1:
         condition: service_healthy
@@ -281,18 +297,19 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: sanosysalvos-aws
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
     restart: unless-stopped
 
   ms-mascotas:
     build: ./ms-mascotas
     env_file: .env.aws
-    mem_limit: 640m
+    mem_limit: 416m
+    logging: *default-logging
     environment:
       SPRING_DATASOURCE_URL: "jdbc:mysql://${RDS_HOST}:${RDS_PORT}/sanosysalvos_mascotas"
       SPRING_DATASOURCE_USERNAME: "${RDS_USER}"
       SPRING_DATASOURCE_PASSWORD: "${RDS_PASSWORD}"
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -Djava.net.preferIPv4Stack=true"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -Djava.net.preferIPv4Stack=true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: "${RABBITMQ_USER:?Set RABBITMQ_USER}"
@@ -317,11 +334,12 @@ services:
   ms-rabbitmq-admin:
     build: ./ms-rabbitmq-admin
     env_file: .env.aws
-    mem_limit: 640m
+    mem_limit: 288m
+    logging: *default-logging
     expose:
       - "8090"
     environment:
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -Djava.net.preferIPv4Stack=true"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -Djava.net.preferIPv4Stack=true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: "${RABBITMQ_USER:?Set RABBITMQ_USER}"
@@ -339,21 +357,23 @@ services:
   ms-geolocalizacion:
     build: ./ms-geolocalizacion
     env_file: .env.aws
-    mem_limit: 640m
+    mem_limit: 416m
+    logging: *default-logging
     environment:
       SPRING_DATASOURCE_URL: "jdbc:mysql://${RDS_HOST}:${RDS_PORT}/sanosysalvos_geolocalizacion"
       SPRING_DATASOURCE_USERNAME: "${RDS_USER}"
       SPRING_DATASOURCE_PASSWORD: "${RDS_PASSWORD}"
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -Djava.net.preferIPv4Stack=true"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -Djava.net.preferIPv4Stack=true"
     restart: unless-stopped
 
   ms-coincidencias:
     build: ./ms-coincidencias
-    mem_limit: 640m
+    mem_limit: 320m
+    logging: *default-logging
     environment:
       MS_MASCOTAS_URL: "http://ms-mascotas:8082"
       MS_GEOLOCALIZACION_URL: "http://ms-geolocalizacion:8084"
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -Djava.net.preferIPv4Stack=true"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -Djava.net.preferIPv4Stack=true"
       KAFKA_BOOTSTRAP_SERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
     depends_on:
       ms-mascotas:
@@ -370,7 +390,8 @@ services:
 
   ms-kafka-admin:
     build: ./ms-kafka-admin
-    mem_limit: 640m
+    mem_limit: 288m
+    logging: *default-logging
     expose:
       - "8085"
     depends_on:
@@ -384,12 +405,13 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
       KAFKA_ADMIN_TENANT_ID: "${KAFKA_ADMIN_TENANT_ID:-}"
       KAFKA_ADMIN_OBJECT_IDS: "${KAFKA_ADMIN_OBJECT_IDS:-}"
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -Djava.net.preferIPv4Stack=true"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -Djava.net.preferIPv4Stack=true"
     restart: unless-stopped
 
   gateway-sanosysalvos:
     build: ./gateway-sanosysalvos
-    mem_limit: 640m
+    mem_limit: 320m
+    logging: *default-logging
     environment:
       MS_USUARIOS_URL: "http://ms-usuarios:8081"
       MS_MASCOTAS_URL: "http://ms-mascotas:8082"
@@ -399,7 +421,7 @@ services:
       MS_RABBITMQ_ADMIN_URL: "${MS_RABBITMQ_ADMIN_URL:-http://ms-rabbitmq-admin:8090}"
       KAFKA_ADMIN_TENANT_ID: "${KAFKA_ADMIN_TENANT_ID:-}"
       KAFKA_ADMIN_OBJECT_IDS: "${KAFKA_ADMIN_OBJECT_IDS:-}"
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -Djava.net.preferIPv4Stack=true"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -Djava.net.preferIPv4Stack=true"
     ports:
       - "8080:8080"
     depends_on:
