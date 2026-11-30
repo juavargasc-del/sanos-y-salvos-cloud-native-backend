@@ -4,6 +4,7 @@ import com.sanosysalvos.kafkaadmin.dto.ConsumerGroupResponse;
 import com.sanosysalvos.kafkaadmin.dto.ConsumerOffsetResponse;
 import com.sanosysalvos.kafkaadmin.dto.CreateTopicRequest;
 import com.sanosysalvos.kafkaadmin.dto.TopicConfigUpdateRequest;
+import com.sanosysalvos.kafkaadmin.dto.TopicPartitionsUpdateRequest;
 import com.sanosysalvos.kafkaadmin.dto.TopicResponse;
 import com.sanosysalvos.kafkaadmin.exception.InvalidRequestException;
 import com.sanosysalvos.kafkaadmin.exception.KafkaAdminException;
@@ -17,11 +18,13 @@ import org.apache.kafka.clients.admin.ConfigEntry;
 import org.apache.kafka.clients.admin.ConsumerGroupDescription;
 import org.apache.kafka.clients.admin.ConsumerGroupListing;
 import org.apache.kafka.clients.admin.DescribeTopicsResult;
+import org.apache.kafka.clients.admin.NewPartitions;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.config.ConfigResource;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -30,6 +33,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +41,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +50,10 @@ public class KafkaAdminService {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final Set<String> ALLOWED_TOPIC_CONFIGS =
             Set.of("retention.ms", "cleanup.policy");
+    private static final Set<String> PROTECTED_TOPICS =
+            Set.of("mascotas-eventos", "mascotas-alertas");
+    private static final Pattern TOPIC_NAME_PATTERN =
+            Pattern.compile("[a-zA-Z0-9._-]+");
 
     private final AdminClient adminClient;
 
@@ -156,16 +165,46 @@ public class KafkaAdminService {
         }
     }
 
+    public void deleteTopic(String name) {
+        validateTopicName(name);
+        if (name.startsWith("__") || PROTECTED_TOPICS.contains(name)) {
+            throw new ResourceConflictException(
+                    "No se permite eliminar el topico protegido: " + name);
+        }
+        if (!listTopics().contains(name)) {
+            throw new ResourceNotFoundException("Topico no encontrado: " + name);
+        }
+
+        try {
+            adminClient.deleteTopics(List.of(name)).all()
+                    .get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new KafkaAdminException("Interrupcion al eliminar topico", e);
+        } catch (ExecutionException | TimeoutException e) {
+            if (e.getCause() instanceof UnknownTopicOrPartitionException) {
+                throw new ResourceNotFoundException(
+                        "Topico no encontrado: " + name);
+            }
+            throw new KafkaAdminException(
+                    "No fue posible eliminar el topico", e);
+        }
+    }
+
     public TopicResponse alterTopicConfig(String name,
                                           TopicConfigUpdateRequest request) {
         if (!listTopics().contains(name)) {
             throw new ResourceNotFoundException("Topico no encontrado: " + name);
         }
+        Set<String> configsToDelete = request.getDeleteConfigs() == null
+                ? Set.of()
+                : new LinkedHashSet<>(request.getDeleteConfigs());
         if (request.getRetentionMs() == null
                 && (request.getCleanupPolicy() == null
-                    || request.getCleanupPolicy().isBlank())) {
+                    || request.getCleanupPolicy().isBlank())
+                && configsToDelete.isEmpty()) {
             throw new InvalidRequestException(
-                    "Debe especificar retentionMs o cleanupPolicy");
+                    "Debe especificar una configuracion para modificar o eliminar");
         }
         if (request.getRetentionMs() != null
                 && request.getRetentionMs() < -1) {
@@ -194,6 +233,23 @@ public class KafkaAdminService {
                             request.getCleanupPolicy()),
                     AlterConfigOp.OpType.SET));
         }
+        for (String configName : configsToDelete) {
+            if (configName == null || !ALLOWED_TOPIC_CONFIGS.contains(configName)) {
+                throw new InvalidRequestException(
+                        "Configuracion no permitida para eliminar: " + configName);
+            }
+            if (("retention.ms".equals(configName)
+                        && request.getRetentionMs() != null)
+                    || ("cleanup.policy".equals(configName)
+                        && request.getCleanupPolicy() != null
+                        && !request.getCleanupPolicy().isBlank())) {
+                throw new InvalidRequestException(
+                        "No se puede modificar y eliminar la misma configuracion");
+            }
+            operations.add(new AlterConfigOp(
+                    new ConfigEntry(configName, null),
+                    AlterConfigOp.OpType.DELETE));
+        }
 
         try {
             adminClient.incrementalAlterConfigs(
@@ -206,6 +262,39 @@ public class KafkaAdminService {
         } catch (ExecutionException | TimeoutException e) {
             throw new KafkaAdminException(
                     "No fue posible modificar el topico", e);
+        }
+    }
+
+    public TopicResponse increaseTopicPartitions(
+            String name, TopicPartitionsUpdateRequest request) {
+        validateTopicName(name);
+        if (request.getPartitions() == null || request.getPartitions() < 1) {
+            throw new InvalidRequestException(
+                    "partitions debe ser al menos 1");
+        }
+
+        TopicResponse currentTopic = describeTopic(name);
+        if (request.getPartitions() <= currentTopic.getPartitions()) {
+            throw new InvalidRequestException(
+                    "partitions debe ser mayor que la cantidad actual");
+        }
+
+        try {
+            adminClient.createPartitions(Map.of(
+                    name, NewPartitions.increaseTo(request.getPartitions())))
+                    .all().get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            return describeTopic(name);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new KafkaAdminException(
+                    "Interrupcion al aumentar particiones", e);
+        } catch (ExecutionException | TimeoutException e) {
+            if (e.getCause() instanceof UnknownTopicOrPartitionException) {
+                throw new ResourceNotFoundException(
+                        "Topico no encontrado: " + name);
+            }
+            throw new KafkaAdminException(
+                    "No fue posible aumentar las particiones", e);
         }
     }
 
@@ -318,6 +407,14 @@ public class KafkaAdminService {
         } catch (ExecutionException | TimeoutException e) {
             throw new KafkaAdminException(
                     "No fue posible consultar offsets", e);
+        }
+    }
+
+    private void validateTopicName(String name) {
+        if (name == null || name.length() > 249
+                || !TOPIC_NAME_PATTERN.matcher(name).matches()
+                || ".".equals(name) || "..".equals(name)) {
+            throw new InvalidRequestException("Nombre de topico invalido");
         }
     }
 }

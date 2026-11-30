@@ -16,6 +16,7 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authorization.AuthorizationContext;
 import org.springframework.security.web.server.authorization.HttpStatusServerAccessDeniedHandler;
 import org.springframework.security.web.server.authentication.HttpStatusServerEntryPoint;
 
@@ -57,7 +58,9 @@ public class SecurityConfig {
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(
             ServerHttpSecurity http,
-            ReactiveJwtDecoder jwtDecoder) {
+            ReactiveJwtDecoder jwtDecoder,
+            @Value("${kafka.admin.tenant-id:}") String adminTenantId,
+            @Value("${kafka.admin.object-ids:}") String adminObjectIds) {
 
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
@@ -65,6 +68,12 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(HttpMethod.POST, "/bff/usuarios", "/bff/usuarios/login")
                         .permitAll()
+                        .pathMatchers("/api/kafka/admin", "/api/kafka/admin/**")
+                        .access(new KafkaAdminAuthorizationManager(
+                                adminTenantId, adminObjectIds))
+                        .pathMatchers("/api/admin/rabbitmq", "/api/admin/rabbitmq/**")
+                        .access(new KafkaAdminAuthorizationManager(
+                                adminTenantId, adminObjectIds))
                         .pathMatchers("/bff/**")
                         .hasAuthority("SCOPE_access_as_user")
                         .anyExchange().denyAll())

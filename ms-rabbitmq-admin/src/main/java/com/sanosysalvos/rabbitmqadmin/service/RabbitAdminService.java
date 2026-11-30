@@ -35,10 +35,13 @@ public class RabbitAdminService {
     private static final Logger log = LoggerFactory.getLogger(RabbitAdminService.class);
     private static final List<String> PROTECTED_QUEUES = List.of(
             "amq.rabbitmq.log", "mascotas.registradas.queue",
-            "mascotas.registradas.dlq");
+            "mascotas.registradas.dlq", "mascotas.notificaciones.queue",
+            "mascotas.notificaciones.dlq", "mascotas.auditoria.queue",
+            "mascotas.auditoria.dlq");
     private static final List<String> PROTECTED_EXCHANGES = List.of(
             "amq.direct", "amq.fanout", "amq.match", "amq.rabbitmq.log",
-            "amq.topic", "mascotas.exchange", "mascotas.dlx");
+            "amq.topic", "mascotas.exchange", "mascotas.dlx",
+            "mascotas.eventos.topic");
 
     private final RabbitAdmin rabbitAdmin;
     private final RestClient managementClient;
